@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { trackEvent, trackScreenView } from './analytics/ga';
 import { useFullscreen } from './hooks/useFullscreen';
 import { isWebMidiSupported, midiEngine } from './midi/MidiEngine';
 import type { MidiDeviceInfo } from './midi/MidiEngine';
@@ -71,12 +72,22 @@ export default function App() {
   useEffect(() => {
     if (!initialSharedLevel) return;
     saveCustomLevel(initialSharedLevel);
+    trackEvent('shared_level_import', {
+      level_id: initialSharedLevel.id,
+      clef: initialSharedLevel.clef,
+      note_count: initialSharedLevel.notes.length,
+    });
     const params = new URLSearchParams(window.location.search);
     params.delete('level');
     const nextSearch = params.toString();
     const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}`;
     window.history.replaceState({}, '', cleanUrl);
   }, [initialSharedLevel, saveCustomLevel]);
+
+  // Track SPA screen transitions
+  useEffect(() => {
+    trackScreenView(screen);
+  }, [screen]);
 
   // Global 'F' shortcut for fullscreen when not typing
   useEffect(() => {
@@ -108,22 +119,61 @@ export default function App() {
     };
   }, [showSettings, settings.inputMode]);
 
+  const trackRoundStart = useCallback(
+    (isReplay = false) => {
+      trackEvent('round_start', {
+        level_id: activeLevel.id,
+        level_name: activeLevel.name,
+        clef: activeLevel.clef,
+        level_category: activeLevel.category,
+        input_mode: settings.inputMode,
+        theme,
+        strict_octave: settings.strictOctave,
+        landmark_hints: settings.landmarkHints,
+        ...(isReplay ? { is_replay: true } : {}),
+      });
+    },
+    [
+      activeLevel.category,
+      activeLevel.clef,
+      activeLevel.id,
+      activeLevel.name,
+      settings.inputMode,
+      settings.landmarkHints,
+      settings.strictOctave,
+      theme,
+    ]
+  );
+
   const startPlayFlow = useCallback(() => {
     setRoundNonce((n) => n + 1);
     if (settings.inputMode === 'mic' && !calibration.calibrated) {
       setScreen('calibration');
     } else {
+      trackRoundStart();
       setScreen('playing');
     }
-  }, [settings.inputMode, calibration.calibrated]);
+  }, [calibration.calibrated, settings.inputMode, trackRoundStart]);
 
   const handleRoundComplete = useCallback(
     (result: RoundResult) => {
       recordRoundResult(result);
+      trackEvent('round_complete', {
+        level_id: result.levelId,
+        level_name: result.levelName,
+        total_notes: result.totalNotes,
+        effective_time_seconds: Number(result.effectiveTimeSeconds.toFixed(2)),
+        avg_seconds_per_note: Number(result.avgSecondsPerNote.toFixed(2)),
+        wrong_attempts: result.wrongAttempts,
+        stars: result.stars,
+        diamond_perfect: result.diamondPerfect,
+        is_new_best: result.isNewBest,
+        input_mode: settings.inputMode,
+      });
       setLastResult(result);
       setScreen('results');
     },
-    [recordRoundResult]
+    [recordRoundResult, settings.inputMode]
   );
 
   return (
@@ -137,7 +187,10 @@ export default function App() {
           isFullscreen={isFullscreen}
           isFullscreenSupported={isFullscreenSupported}
           onToggleFullscreen={() => void toggleFullscreen()}
-          onSelectTheme={setTheme}
+          onSelectTheme={(nextTheme) => {
+            setTheme(nextTheme);
+            trackEvent('theme_change', { theme: nextTheme });
+          }}
           onPlay={startPlayFlow}
           onOpenLevels={() => setShowLevelSelect(true)}
           onOpenLevelDetails={() => {
@@ -179,6 +232,12 @@ export default function App() {
           initialLevel={designerSeed}
           onSave={(saved) => {
             saveCustomLevel(saved);
+            trackEvent('custom_level_save', {
+              level_id: saved.id,
+              clef: saved.clef,
+              note_count: saved.notes.length,
+              is_edit: designerSeed !== null,
+            });
             setInspectedLevel(saved);
             setScreen('detail');
           }}
@@ -192,9 +251,19 @@ export default function App() {
         <CalibrationView
           theme={theme}
           settings={settings}
-          onUpdateSettings={updateSettings}
+          onUpdateSettings={(partial) => {
+            if (partial.inputMode && partial.inputMode !== settings.inputMode) {
+              trackEvent('input_mode_change', { input_mode: partial.inputMode });
+            }
+            updateSettings(partial);
+          }}
           onCalibrated={(cal) => {
             setCalibration(cal);
+            trackEvent('calibration_complete', {
+              cents_offset: cal.centsOffset ?? 0,
+              semitone_offset: cal.semitoneOffset ?? 0,
+            });
+            trackRoundStart();
             setScreen('playing');
           }}
           onCancel={() => setScreen('home')}
@@ -218,7 +287,13 @@ export default function App() {
             updateSettings({ landmarkHints: !settings.landmarkHints })
           }
           onComplete={handleRoundComplete}
-          onExit={() => setScreen('home')}
+          onExit={() => {
+            trackEvent('round_exit', {
+              level_id: activeLevel.id,
+              level_name: activeLevel.name,
+            });
+            setScreen('home');
+          }}
         />
       )}
 
@@ -229,6 +304,7 @@ export default function App() {
           soundEffects={settings.soundEffects}
           onReplay={() => {
             setRoundNonce((n) => n + 1);
+            trackRoundStart(true);
             setScreen('playing');
           }}
           onHome={() => setScreen('home')}
@@ -247,6 +323,12 @@ export default function App() {
           bestRecords={bestRecords}
           onSelectLevel={(level) => {
             setSelectedLevelId(level.id);
+            trackEvent('level_select', {
+              level_id: level.id,
+              level_name: level.name,
+              clef: level.clef,
+              level_category: level.category,
+            });
             setShowLevelSelect(false);
           }}
           onInspectLevel={(level) => {
@@ -270,7 +352,12 @@ export default function App() {
           settings={settings}
           calibration={calibration}
           midiDevices={midiDevices}
-          onUpdateSettings={updateSettings}
+          onUpdateSettings={(partial) => {
+            if (partial.inputMode && partial.inputMode !== settings.inputMode) {
+              trackEvent('input_mode_change', { input_mode: partial.inputMode });
+            }
+            updateSettings(partial);
+          }}
           onResetCalibration={() => {
             setCalibration({ calibrated: false, centsOffset: 0, semitoneOffset: 0 });
             setShowSettings(false);

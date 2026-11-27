@@ -42,6 +42,8 @@ jobs:
         run: npm run lint
 
       - name: Build for GitHub Pages
+        env:
+          VITE_GA_MEASUREMENT_ID: ${{ vars.VITE_GA_MEASUREMENT_ID }}
         run: npm run build
 
       - name: Setup Pages
