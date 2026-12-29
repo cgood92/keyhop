@@ -1,25 +1,36 @@
-import { Mic, RotateCcw, Usb, X } from 'lucide-react';
+import { LogIn, LogOut, Mic, RotateCcw, Usb, X } from 'lucide-react';
+import type { CloudUser } from '../cloud/cloudBackend';
 import type { MidiDeviceInfo } from '../midi/MidiEngine';
 import { isWebMidiSupported } from '../midi/MidiEngine';
 import type { CalibrationState, GameSettings } from '../music/types';
 
 interface SettingsModalProps {
+  activeProfileName: string;
   settings: GameSettings;
   calibration: CalibrationState;
   midiDevices: MidiDeviceInfo[];
+  cloudConfigured: boolean;
+  cloudUser: CloudUser | null;
   onUpdateSettings: (partial: Partial<GameSettings>) => void;
   onResetCalibration: () => void;
   onResetProgress: () => void;
+  onOpenSignIn: () => void;
+  onSignOut: () => void;
   onClose: () => void;
 }
 
 export function SettingsModal({
+  activeProfileName,
   settings,
   calibration,
   midiDevices,
+  cloudConfigured,
+  cloudUser,
   onUpdateSettings,
   onResetCalibration,
   onResetProgress,
+  onOpenSignIn,
+  onSignOut,
   onClose,
 }: SettingsModalProps) {
   const midiSupported = isWebMidiSupported();
@@ -204,15 +215,51 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* Reset Progress */}
-          <div className="pt-1 text-center">
+          {/* Optional Account Sync */}
+          {cloudConfigured && (
+            <section className="space-y-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+                Account
+              </h3>
+              {cloudUser ? (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                >
+                  <LogOut size={17} />
+                  <span>Sign out</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenSignIn}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-indigo-600 bg-indigo-50 py-3 text-sm font-bold text-indigo-700 transition hover:bg-indigo-100"
+                >
+                  <LogIn size={17} />
+                  <span>Sign in</span>
+                </button>
+              )}
+            </section>
+          )}
+
+          {/* Reset Progress & Privacy */}
+          <div className="flex flex-col items-center gap-2 pt-1 text-center">
             <button
               type="button"
               onClick={onResetProgress}
               className="text-xs font-bold text-rose-600 hover:underline"
             >
-              Reset All Stars & Best Times
+              Reset Stars &amp; Best Times ({activeProfileName})
             </button>
+            <a
+              href={`${import.meta.env.BASE_URL}privacy.html`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] font-medium text-slate-400 underline hover:text-slate-600"
+            >
+              Privacy Policy
+            </a>
           </div>
         </div>
       </div>
