@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BUILT_IN_LEVELS } from '../music/builtInLevels';
 import {
   buildRoundDeck,
   frequencyToMidi,
@@ -48,6 +49,28 @@ describe('notation & music math', () => {
       expect(parseNoteTarget(deck[i].note).midi).not.toBe(
         parseNoteTarget(deck[i - 1].note).midi
       );
+    }
+  });
+
+  it('defines valid, unique, and consistent built-in levels across all clefs', () => {
+    const ids = new Set(BUILT_IN_LEVELS.map((l) => l.id));
+    expect(ids.size).toBe(BUILT_IN_LEVELS.length);
+
+    const grand = BUILT_IN_LEVELS.filter((l) => l.clef === 'grand');
+    const treble = BUILT_IN_LEVELS.filter((l) => l.clef === 'treble');
+    const bass = BUILT_IN_LEVELS.filter((l) => l.clef === 'bass');
+
+    expect(grand).toHaveLength(8);
+    expect(treble).toHaveLength(8);
+    expect(bass).toHaveLength(8);
+    expect(grand[0].id).toBe('grand-1-c-position');
+
+    for (const level of BUILT_IN_LEVELS) {
+      expect(level.notes.length).toBeGreaterThan(0);
+      expect(level.repeats).toBeGreaterThanOrEqual(1);
+      for (const target of level.notes) {
+        expect(() => parseNoteTarget(target.note)).not.toThrow();
+      }
     }
   });
 });
