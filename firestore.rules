@@ -1,0 +1,91 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (KeyHop / Firebase project: keyhop-app)
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (must match authenticated request.auth.uid)
+// Fields (exact top-level schema — no missing or extraneous fields):
+//   - schemaVersion: int (required, must equal 1) - document schema version
+//   - activeProfileId: string (required, length 1..64) - currently selected profile ID
+//   - profiles: list (required, size 1..16) - player profiles and their progress/settings
+//   - customLevels: list (required, size 0..100) - user-created custom level definitions
+//   - updatedAt: timestamp (required, must equal request.time via serverTimestamp()) - last sync time
+//
+// Access Pattern:
+//   - Each authenticated user may get, create, update, and delete only their own
+//     /users/{userId} document.
+//   - Collection listing (/users) is explicitly denied to prevent user enumeration.
+//   - All other collections and subcollections are denied by default.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated Firebase Auth user.
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the document at {userId}.
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify the document contains all required fields and no extraneous fields.
+    function hasExactFields(data, fields) {
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validate the /users/{userId} document schema on both create and update.
+    function isValidUserDoc(data) {
+      let allowedFields = [
+        'schemaVersion',
+        'activeProfileId',
+        'profiles',
+        'customLevels',
+        'updatedAt'
+      ];
+      return hasExactFields(data, allowedFields)
+        && data.schemaVersion is int
+        && data.schemaVersion == 1
+        && data.activeProfileId is string
+        && data.activeProfileId.size() >= 1
+        && data.activeProfileId.size() <= 64
+        && data.profiles is list
+        && data.profiles.size() >= 1
+        && data.profiles.size() <= 16
+        && data.customLevels is list
+        && data.customLevels.size() <= 100
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidUserDoc(request.resource.data);
+      allow update: if isOwner(userId) && isValidUserDoc(request.resource.data);
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny for all other collections and subcollections.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

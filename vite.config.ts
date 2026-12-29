@@ -167,6 +167,9 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        globIgnores: ['**/cloudBackend-*.js'],
+      },
       includeAssets: [
         'favicon.svg',
         'pwa-icon.svg',

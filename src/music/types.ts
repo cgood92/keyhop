@@ -35,6 +35,19 @@ export interface LevelBestRecord {
   updatedAt: number;
 }
 
+export interface PlayerProfile {
+  id: string;
+  name: string;
+  selectedLevelId: string;
+  bestRecords: Record<string, LevelBestRecord>;
+}
+
+export interface SyncedAccountData {
+  activeProfileId: string;
+  profiles: PlayerProfile[];
+  customLevels: LevelDefinition[];
+}
+
 export type ThemeId =
   | 'classic'
   | 'fruit-smash'

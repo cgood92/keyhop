@@ -1,4 +1,4 @@
-import { ChevronRight, Mic, Music, Play, Settings, SlidersHorizontal, Usb } from 'lucide-react';
+import { ChevronRight, Mic, Music, Play, Settings, SlidersHorizontal, Usb, User } from 'lucide-react';
 import { motion } from 'motion/react';
 import { FullscreenButton } from '../components/FullscreenButton';
 import { StarRating } from '../components/StarRating';
@@ -9,6 +9,7 @@ import { ThemeBackdrop } from '../themes/ThemeBackdrop';
 
 interface HomeViewProps {
   theme: ThemeId;
+  activeProfileName: string;
   activeLevel: LevelDefinition;
   bestRecord?: LevelBestRecord;
   settings: GameSettings;
@@ -19,11 +20,13 @@ interface HomeViewProps {
   onPlay: () => void;
   onOpenLevels: () => void;
   onOpenLevelDetails: () => void;
+  onOpenProfiles: () => void;
   onOpenSettings: () => void;
 }
 
 export function HomeView({
   theme,
+  activeProfileName,
   activeLevel,
   bestRecord,
   settings,
@@ -34,6 +37,7 @@ export function HomeView({
   onPlay,
   onOpenLevels,
   onOpenLevelDetails,
+  onOpenProfiles,
   onOpenSettings,
 }: HomeViewProps) {
   const totalCards = activeLevel.notes.length * activeLevel.repeats;
@@ -60,14 +64,26 @@ export function HomeView({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          aria-label="Open settings"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-slate-800 shadow-lg transition hover:scale-105 active:scale-95 short:h-9 short:w-9"
-        >
-          <Settings size={22} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenProfiles}
+            aria-label="Switch profile"
+            className="inline-flex max-w-[160px] items-center gap-1.5 rounded-full bg-slate-900/55 px-3 py-2 text-xs font-bold text-white backdrop-blur border border-white/20 transition hover:bg-slate-900/75"
+          >
+            <User size={15} className="shrink-0 text-amber-300" />
+            <span className="truncate">{activeProfileName}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Open settings"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-slate-800 shadow-lg transition hover:scale-105 active:scale-95 short:h-9 short:w-9"
+          >
+            <Settings size={22} />
+          </button>
+        </div>
       </header>
 
       {/* Center Hero: Title + Play CTA */}

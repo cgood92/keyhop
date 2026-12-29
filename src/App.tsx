@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { trackEvent, trackScreenView } from './analytics/ga';
+import { CloudSyncController } from './cloud/cloudSync';
+import type { CloudSyncState } from './cloud/cloudSync';
+import { AuthModal } from './components/AuthModal';
+import { ProfileModal } from './components/ProfileModal';
 import { useFullscreen } from './hooks/useFullscreen';
 import { isWebMidiSupported, midiEngine } from './midi/MidiEngine';
 import type { MidiDeviceInfo } from './midi/MidiEngine';
@@ -13,7 +17,12 @@ import { LevelDetailView } from './pages/LevelDetailView';
 import { LevelSelectModal } from './pages/LevelSelectModal';
 import { ResultsView } from './pages/ResultsView';
 import { SettingsModal } from './pages/SettingsModal';
-import { findLevelById, useAppStore } from './store/useAppStore';
+import {
+  findLevelById,
+  getActiveProfile,
+  setSyncedChangeListener,
+  useAppStore,
+} from './store/useAppStore';
 
 type Screen = 'home' | 'detail' | 'designer' | 'calibration' | 'playing' | 'results';
 
@@ -24,12 +33,18 @@ function readSharedLevelFromUrl(): LevelDefinition | null {
   return encoded ? decodeLevelFromParam(encoded) : null;
 }
 
+const cloudSync = new CloudSyncController({
+  getLocalData: () => useAppStore.getState().getSyncedData(),
+  applyCloudData: (data) => useAppStore.getState().applyCloudData(data),
+  resetLocalData: () => useAppStore.getState().resetSyncedData(),
+});
+
 export default function App() {
   const {
-    selectedLevelId,
+    activeProfileId,
+    profiles,
     theme,
     customLevels,
-    bestRecords,
     settings,
     calibration,
     setSelectedLevelId,
@@ -39,8 +54,16 @@ export default function App() {
     recordRoundResult,
     updateSettings,
     setCalibration,
-    resetAllProgress,
+    resetActiveProfileProgress,
+    switchProfile,
+    addProfile,
+    renameProfile,
+    deleteProfile,
   } = useAppStore();
+
+  const activeProfile = getActiveProfile(profiles, activeProfileId);
+  const bestRecords = activeProfile.bestRecords;
+  const activeLevel = findLevelById(activeProfile.selectedLevelId, customLevels);
 
   const [initialSharedLevel] = useState<LevelDefinition | null>(() =>
     readSharedLevelFromUrl()
@@ -49,7 +72,12 @@ export default function App() {
     initialSharedLevel ? 'detail' : 'home'
   );
   const [showLevelSelect, setShowLevelSelect] = useState(false);
+  const [showProfiles, setShowProfiles] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
+  const [cloudState, setCloudState] = useState<CloudSyncState>(() =>
+    cloudSync.getState()
+  );
   const [inspectedLevel, setInspectedLevel] = useState<LevelDefinition | null>(
     () => initialSharedLevel
   );
@@ -66,7 +94,16 @@ export default function App() {
     releaseWakeLock,
   } = useFullscreen();
 
-  const activeLevel = findLevelById(selectedLevelId, customLevels);
+  // Initialize optional lazy cloud sync
+  useEffect(() => {
+    const unsub = cloudSync.subscribe(setCloudState);
+    setSyncedChangeListener(() => cloudSync.notifyLocalChange());
+    cloudSync.init();
+    return () => {
+      setSyncedChangeListener(null);
+      unsub();
+    };
+  }, []);
 
   // Persist imported URL level and clean up query string once on mount
   useEffect(() => {
@@ -93,7 +130,15 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       if ((e.key === 'f' || e.key === 'F') && isFullscreenSupported) {
         e.preventDefault();
         void toggleFullscreen();
@@ -181,6 +226,7 @@ export default function App() {
       {screen === 'home' && (
         <HomeView
           theme={theme}
+          activeProfileName={activeProfile.name}
           activeLevel={activeLevel}
           bestRecord={bestRecords[activeLevel.id]}
           settings={settings}
@@ -197,6 +243,7 @@ export default function App() {
             setInspectedLevel(activeLevel);
             setScreen('detail');
           }}
+          onOpenProfiles={() => setShowProfiles(true)}
           onOpenSettings={() => setShowSettings(true)}
         />
       )}
@@ -272,7 +319,7 @@ export default function App() {
 
       {screen === 'playing' && (
         <GameplayView
-          key={`${activeLevel.id}-${roundNonce}`}
+          key={`${activeProfile.id}-${activeLevel.id}-${roundNonce}`}
           level={activeLevel}
           theme={theme}
           settings={settings}
@@ -346,12 +393,28 @@ export default function App() {
         />
       )}
 
+      {/* Profiles Modal */}
+      {showProfiles && (
+        <ProfileModal
+          profiles={profiles}
+          activeProfileId={activeProfile.id}
+          onSwitch={switchProfile}
+          onAdd={addProfile}
+          onRename={renameProfile}
+          onDelete={deleteProfile}
+          onClose={() => setShowProfiles(false)}
+        />
+      )}
+
       {/* Settings Modal */}
       {showSettings && (
         <SettingsModal
+          activeProfileName={activeProfile.name}
           settings={settings}
           calibration={calibration}
           midiDevices={midiDevices}
+          cloudConfigured={cloudState.configured}
+          cloudUser={cloudState.user}
           onUpdateSettings={(partial) => {
             if (partial.inputMode && partial.inputMode !== settings.inputMode) {
               trackEvent('input_mode_change', { input_mode: partial.inputMode });
@@ -363,8 +426,31 @@ export default function App() {
             setShowSettings(false);
             setScreen('calibration');
           }}
-          onResetProgress={resetAllProgress}
+          onResetProgress={resetActiveProfileProgress}
+          onOpenSignIn={() => {
+            setShowSettings(false);
+            setShowAuth(true);
+          }}
+          onSignOut={() => {
+            void cloudSync.signOut();
+            setShowSettings(false);
+          }}
           onClose={() => setShowSettings(false)}
+        />
+      )}
+
+      {/* Sign-In Modal */}
+      {showAuth && (
+        <AuthModal
+          onSignInWithGoogle={() => cloudSync.signInWithGoogle()}
+          onSignInWithEmail={(email, password) =>
+            cloudSync.signInWithEmail(email, password)
+          }
+          onCreateAccount={(email, password) =>
+            cloudSync.createAccountWithEmail(email, password)
+          }
+          onSendPasswordReset={(email) => cloudSync.sendPasswordReset(email)}
+          onClose={() => setShowAuth(false)}
         />
       )}
     </div>
