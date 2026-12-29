@@ -13,7 +13,7 @@ import type {
 } from '../music/types';
 
 export const MAX_PROFILES = 16;
-export const DEFAULT_LEVEL_ID = BUILT_IN_LEVELS[1].id; // Level 1: Starter
+export const DEFAULT_LEVEL_ID = BUILT_IN_LEVELS[0].id; // Level 1: C Position
 
 export function createDefaultProfile(
   overrides?: Partial<PlayerProfile>
@@ -372,6 +372,6 @@ export function findLevelById(
   return (
     customLevels.find((l) => l.id === levelId) ??
     BUILT_IN_LEVELS.find((l) => l.id === levelId) ??
-    BUILT_IN_LEVELS[1]
+    BUILT_IN_LEVELS[0]
   );
 }
